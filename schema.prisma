@@ -1,0 +1,193 @@
+// NutriFlux - Schema do banco de dados
+// Banco: PostgreSQL (recomendado) ou SQLite para dev
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── USUÁRIO ───────────────────────────────────────────────
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  passwordHash  String
+  name          String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Stripe
+  stripeCustomerId     String?   @unique
+  stripeSubscriptionId String?   @unique
+  plan                 Plan      @default(FREE)
+  planExpiresAt        DateTime?
+
+  // Relações
+  profile       UserProfile?
+  conversations Conversation[]
+  meals         MealLog[]
+  goals         Goal[]
+  refreshTokens RefreshToken[]
+
+  @@map("users")
+}
+
+// ─── PERFIL NUTRICIONAL ────────────────────────────────────
+model UserProfile {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Dados físicos
+  birthDate    DateTime?
+  gender       Gender?
+  weightKg     Float?
+  heightCm     Float?
+  activityLevel ActivityLevel @default(MODERATE)
+
+  // Objetivos e restrições
+  goal              NutritionGoal @default(MAINTAIN)
+  dailyCalorieTarget Int?
+  dailyProteinTarget Int?
+  dailyCarbTarget    Int?
+  dailyFatTarget     Int?
+
+  // Restrições alimentares (array de strings)
+  restrictions   String[]   @default([])
+  allergies      String[]   @default([])
+  preferences    String[]   @default([])
+
+  updatedAt DateTime @updatedAt
+
+  @@map("user_profiles")
+}
+
+// ─── CONVERSAS COM A IA ────────────────────────────────────
+model Conversation {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String    @default("Nova consulta")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  messages Message[]
+
+  @@map("conversations")
+}
+
+model Message {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           MessageRole
+  content        String       @db.Text
+  tokens         Int?
+  createdAt      DateTime     @default(now())
+
+  @@map("messages")
+}
+
+// ─── REGISTRO DE REFEIÇÕES ─────────────────────────────────
+model MealLog {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime @default(now())
+  mealType  MealType
+
+  // Dados nutricionais
+  name      String
+  calories  Int
+  proteinG  Float?
+  carbsG    Float?
+  fatG      Float?
+  fiberG    Float?
+
+  notes     String?
+  createdAt DateTime @default(now())
+
+  @@map("meal_logs")
+}
+
+// ─── METAS ────────────────────────────────────────────────
+model Goal {
+  id          String     @id @default(uuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        GoalType
+  targetValue Float
+  currentValue Float     @default(0)
+  unit        String
+  deadline    DateTime?
+  achieved    Boolean    @default(false)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@map("goals")
+}
+
+// ─── REFRESH TOKENS ───────────────────────────────────────
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@map("refresh_tokens")
+}
+
+// ─── ENUMS ────────────────────────────────────────────────
+enum Plan {
+  FREE
+  PRO
+  FAMILY
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum ActivityLevel {
+  SEDENTARY
+  LIGHT
+  MODERATE
+  ACTIVE
+  VERY_ACTIVE
+}
+
+enum NutritionGoal {
+  LOSE_WEIGHT
+  MAINTAIN
+  GAIN_MUSCLE
+  IMPROVE_HEALTH
+}
+
+enum MessageRole {
+  user
+  assistant
+}
+
+enum MealType {
+  BREAKFAST
+  MORNING_SNACK
+  LUNCH
+  AFTERNOON_SNACK
+  DINNER
+  EVENING_SNACK
+}
+
+enum GoalType {
+  WEIGHT
+  CALORIES
+  PROTEIN
+  WATER
+  CUSTOM
+}
